@@ -1,0 +1,6 @@
+# Copy to config.yaml for the quarter. The source folder is READ-ONLY.
+quarter: Q4-2026
+source_dir: "C:/Users/H_Ott/OneDrive - Ambac Assurance Corp/AAC Risk Department - Documents/Oaktree and OCI Reporting/Corporate Model/Q4 2026"
+model_file: ""          # e.g. 2026 Q4 AAC financial model_v1.xx.xlsm (copied into quarters/Q4-2026/)
+model_version: ""
+report_date: "January 2027"

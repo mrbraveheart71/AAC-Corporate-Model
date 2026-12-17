@@ -1,0 +1,5 @@
+# v1.56 -> v1.57: SN Trades single source, module cleanup
+- v1.56 had the AAH purchase table AND the new tab 'SN Trades'. modSNCleanup.CleanAAHTable removes the table; row 28 and the AAH summary (C80:C84) read the ledger.
+- Found: the row inserted by modSNTrades in v1.56 moved 'AAH BS and IRR' rows below 79 by one (facility C88:C96 instead of C87:C95, XIRR checks C108:C110). modSMScenarios hard-codes C80, C87:C95, C107:C109. CleanAAHTable deletes the row again and restores the v1.55 addresses.
+- Ledger bug fixed: P&I at trade for trades before the as-of date was grossed up instead of discounted; old trades now keep the P&I from the old table as inputs.
+- Modules: modTender and modTender1 were duplicates (same public names). Remove: modTender (old), modCapitalFix, modASBVFix, modASBVStat, modFundingSwitch, modInvestSimplify, modSNTrades, then modSNCleanup; rename modTender1 -> modTender. Keep: modTender, modTenderMatrix, modSMScenarios, modGoalSeekAACDividends, modRunAUKScenarios, modVarious.

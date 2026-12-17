@@ -1,0 +1,24 @@
+# AAC Corporate Model (quarterly update, scenarios, report)
+
+Project for the AAC Corporate & Capital Model workbook (`<yyyy> Q<n> AAC financial model_v<x.xx>.xlsm`): the quarterly input update, ASBV/ATBV reconciliation, senior-management / AAH strategy scenarios, and the quarterly report deck. History from the claude.ai project is in `docs/notes/` (change logs, results, plans, the Q3-2026 update tracker).
+
+## Hard rules
+- **The .xlsm is the book of record.** Never edit it with scripts and never save it through openpyxl (VBA and formulas would be lost). Scripts open it `read_only=True, data_only=True` (cached values). Recalculate and save in Excel first.
+- The workbook must have **no circular references** (iterative calc OFF). Known fix in `docs/reference/model_notes.md`.
+- **OneDrive quarter folders are READ-ONLY sources** (`...\Oaktree and OCI Reporting\Corporate Model\Q<n> <yyyy>\`). Work on copies in `quarters/<Qn-YYYY>/`, write outputs only to `outputs/`. Never modify, move or delete anything in OneDrive.
+- No number is computed in a report builder: everything is extracted from the model, labels and date headers, never fixed cell addresses. Any extractor warning stops the build.
+- The quarterly update is **manual**: Hartmut pastes each input and ticks the Model Update sheet; Claude tracks and checks (`docs/notes/q3-2026-update-tracker.md` is the pattern: inputs A, roll-forward items B, end checks C). Do not re-run scenario macros before inputs are in.
+- Run untrusted inputs with `python -I`. Never ask for or handle passwords or tokens.
+- Git on the UNC share: `-c safe.directory='//stgaacfilesp01.file.core.windows.net/aac-dept/Risk/ABKMBS/Projects/AAC-Corporate-Model'` per command; do not change global git config. Commit and push only when asked.
+
+## What is here
+- `scripts/extract_model_data.py`, `make_charts.py`, `build_deck.py`: the quarterly report (14-slide deck). Workflow in `docs/skill-aac-quarterly-model-report.md`.
+- `docs/notes/`: change logs (v1.40-v1.51), scenario specs and results, native-build design (strategies 1-5), ASBV vs STAT basis, SN tender analyses, input request plan, Q3 tracker.
+
+## Missing (not in the zip; ask the user)
+- `assets/template_q2_2026.pptx` (approved house-style template, needed by `build_deck.py`) and `scripts/run_all.sh`.
+- VBA modules referenced in the notes (`modASBVStat.bas`, `modSMScenarios`, `modRunAUKScenarios_v3`, `modNativeBuild_P1.bas`): they live in the workbook; export copies into `vba/` if they should be version-controlled.
+- Python scripts for the input checks (the tracker's checks were done by Claude interactively, not by script).
+
+## Next (platform)
+Quarterly console like the OCI one (inputs tracker from the Model Update sheet, end-of-update checks C1-C7 as code, report build), `validate_extract.py` for the report data, shared `aac_common` in AAC-Console, and the shared-data export to the other projects.

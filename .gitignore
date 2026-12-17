@@ -1,0 +1,16 @@
+quarters/
+outputs/
+work/
+*.xlsx
+*.xlsm
+*.xlsb
+*.pptx
+*.pdf
+*.zip
+*.msg
+node_modules/
+__pycache__/
+*.pyc
+.env
+config.yaml
+!assets/*.png
