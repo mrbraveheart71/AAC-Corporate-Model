@@ -22,3 +22,11 @@ Project for the AAC Corporate & Capital Model workbook (`<yyyy> Q<n> AAC financi
 
 ## Next (platform)
 Quarterly console like the OCI one (inputs tracker from the Model Update sheet, end-of-update checks C1-C7 as code, report build), `validate_extract.py` for the report data, shared `aac_common` in AAC-Console, and the shared-data export to the other projects.
+
+## Corporate console (built)
+`python scripts/corp_console.py [--quarter Q4-2026] [--port 8771]` or double-click `Start Corporate Console.bat`.
+- **The Excel model is never touched.** The console copies the model to a temp folder and the scripts open only that copy (`openpyxl read_only`, cached values). The model's SHA-256 is recorded before and after every step; a change during a step raises a red alarm. No upload feature: the model stays in OneDrive.
+- Steps: setup (quarter, model, Inputs folder, prior Final) -> tracker (reads the model's `Model Update` sheet and checks the files exist in Inputs) -> manual roll-forward items (you tick them after doing them in Excel) -> extract (report data for model and prior) -> checks C1-C6 (`scripts/model_checks.py`) -> deck (needs `assets/template_q2_2026.pptx`).
+- Checks: C1 Model Update rows current; C2 balance-check rows zero (Stat, Eco, AUK Eco, AUK GAAP); C3 whole-sheet loads differ from prior quarter (stale data); C4 Periods dates; C5 no new Excel error cells vs prior, 'AAH BS and IRR'!C44 closed-form formula; C6 headline movement. Circular references cannot be proven from cached values: item 8 of the manual list.
+- Outputs go to `quarters/<Q>/outputs` (git-ignored). Status in `quarters/<Q>/console_state.json` feeds the AAC Console hub card.
+- Pick the prior-quarter **Final** model, not a working copy: the Q2 v1.54 working file already carried Q3 values (identical USD Curve, same IRR/MOIC).

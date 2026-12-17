@@ -1,0 +1,71 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>AAC Corporate Model console</title>
+<style>
+:root{--ink:#1f2a37;--mut:#6b7280;--line:#e5e7eb;--brand:#0b3d6b;--ok:#1a7f4b;--bad:#b42318;--warn:#b45309}
+*{box-sizing:border-box}body{font:13px/1.45 Segoe UI,Arial,sans-serif;color:var(--ink);margin:0;background:#f6f7f9}
+header{background:var(--brand);color:#fff;padding:12px 22px;display:flex;justify-content:space-between;align-items:center}header h1{margin:0;font-size:18px}
+#guard{padding:8px 22px;font-size:12px;background:#e8f3ec;border-bottom:1px solid #cfe5d8}#guard.bad{background:#fde8e6;color:var(--bad);font-weight:600}
+main{display:grid;grid-template-columns:minmax(380px,420px) 1fr;gap:16px;padding:16px 22px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:14px}.card h2{margin:0 0 8px;font-size:14px}
+label{display:block;color:var(--mut);font-size:11px;margin-top:6px}.row{display:flex;gap:6px}input[type=text]{flex:1;font:inherit;padding:5px 7px;border:1px solid #cbd0d6;border-radius:4px;min-width:0}
+button{font:inherit;border:1px solid var(--brand);background:var(--brand);color:#fff;border-radius:5px;padding:4px 11px;cursor:pointer}button.alt{background:#fff;color:var(--brand)}button:disabled{opacity:.4;cursor:default}
+.step{border-top:1px solid var(--line);padding:7px 0}.step:first-of-type{border-top:0}.top{display:flex;align-items:center;gap:8px}.top .l{flex:1;font-weight:600}
+.pill{font-size:11px;border-radius:9px;padding:1px 8px;background:#eef0f3;color:var(--mut)}.pill.ok{background:#e1f3e8;color:var(--ok)}.pill.failed{background:#fde8e6;color:var(--bad)}.pill.partial{background:#fff3dc;color:var(--warn)}
+.miss{color:var(--bad);font-size:12px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{text-align:left;padding:3px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600}
+.s-pass{color:var(--ok);font-weight:600}.s-fail{color:var(--bad);font-weight:700}.s-warn{color:var(--warn);font-weight:600}.s-info{color:var(--mut)}
+pre{background:#101828;color:#d9e2ef;padding:10px;border-radius:6px;max-height:260px;overflow:auto;font-size:11px;white-space:pre-wrap;margin:0}
+#err{color:var(--bad);padding:4px 22px}.bar{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);align-items:center;justify-content:center}#modal .box{background:#fff;width:640px;max-height:80vh;border-radius:8px;padding:14px;display:flex;flex-direction:column}
+#modal .list{overflow:auto;border:1px solid var(--line);margin:8px 0;flex:1}#modal .item{padding:4px 8px;cursor:pointer;border-bottom:1px solid #f0f1f3}#modal .item:hover{background:#eef4fb}
+</style></head><body>
+<header><h1>AAC Corporate Model &middot; <span id="q"></span></h1><span id="prog"></span></header>
+<div id="guard"></div><div id="err"></div>
+<main><div>
+ <div class="card"><h2>Quarter, model, Inputs</h2>
+  <label>Quarter</label><div class="row"><input type="text" id="quarter"></div>
+  <label>Corporate model (.xlsm): read only, never saved or changed by this console</label><div class="row"><input type="text" id="model"><button class="alt" onclick="pick('model','file')">Browse</button></div>
+  <label>Inputs folder (files received for the Model Update sheet)</label><div class="row"><input type="text" id="inputs_dir"><button class="alt" onclick="pick('inputs_dir','dir')">Browse</button></div>
+  <label>Prior-quarter Final model (for the stale-data, error and headline comparisons)</label><div class="row"><input type="text" id="prior"><button class="alt" onclick="pick('prior','file')">Browse</button></div>
+  <div style="margin-top:8px"><button onclick="saveSetup()">Save and fingerprint the model</button></div>
+ </div>
+ <div class="card"><h2>Steps</h2><div class="bar"><i id="barf" style="width:0"></i></div><div id="steps"></div></div>
+</div><div>
+ <div class="card" id="manualcard"><h2>Roll-forward items inside the workbook (you do these in Excel, then tick)</h2><div id="manual"></div></div>
+ <div class="card"><h2>Model Update sheet</h2><div id="tracker" class="miss" style="color:var(--mut)">Run step 2.</div></div>
+ <div class="card"><h2>End-of-update checks</h2><div id="checks" style="color:var(--mut)">Run steps 4 and 5.</div></div>
+ <div class="card"><h2>Log <select id="logstep" onchange="loadLog()"></select></h2><pre id="log"></pre></div>
+ <div class="card"><h2>Outputs</h2><div id="outputs" style="color:var(--mut)">none yet (in quarters/&lt;Q&gt;/outputs)</div></div>
+</div></main>
+<div id="modal"><div class="box"><b id="mtitle"></b><div class="row"><input type="text" id="mpath"><button class="alt" onclick="br(document.getElementById('mpath').value)">Go</button><button class="alt" onclick="br('')">Drives</button></div><div class="list" id="mlist"></div><div class="row"><span style="flex:1"></span><button id="muse" style="display:none" onclick="useDir()">Use this folder</button><button class="alt" onclick="document.getElementById('modal').style.display='none'">Close</button></div></div></div>
+<script>
+const T="__TOKEN__";let S=null,target=null,mode=null,cur="";
+const api=(p,b)=>fetch(p,{method:b?"POST":"GET",headers:{"X-Token":T,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined}).then(r=>r.json().then(j=>{if(!r.ok)throw new Error(j.error||r.status);return j}));
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $=id=>document.getElementById(id);
+function err(e){$("err").textContent=e?e.message||e:""}
+async function refresh(){try{S=await api("/api/state");render()}catch(e){err(e)}}
+function render(){
+ $("q").textContent=S.quarter;const g=S.guard||{},m=S.model;
+ $("guard").className=g.unchanged_during_step===false?"bad":"";
+ $("guard").innerHTML=(g.unchanged_during_step===false?"ALARM: the model file changed while the last step ran (not by this console). ":"")+"Excel model protected: this console only reads a temporary copy, never writes the file. "+(m.exists?`File ${esc(m.size.toLocaleString())} bytes, modified ${esc(m.mtime)}, SHA-256 ${esc(m.sha_known)}... recorded ${esc(m.sha_time)}.`:"No model selected.");
+ for(const k of ["quarter","model","inputs_dir","prior"])if(document.activeElement.id!==k)$(k).value=k==="quarter"?S.quarter:(k==="model"?S.model.path||"":S[k]||"");
+ const done=Object.values(S.steps).filter(s=>s.status==="ok").length;$("barf").style.width=(100*done/S.steps_total)+"%";$("prog").textContent=done+" of "+S.steps_total+" steps done";
+ $("steps").innerHTML=Object.entries(S.steps).map(([id,s])=>{const run=S.running===id;const can=!s.manual&&id!=="setup";
+  return `<div class="step"><div class="top"><span class="l">${esc(s.label)}</span><span class="pill ${s.status}">${run?"running...":s.status}</span>${can?`<button ${s.ready&&!S.running?"":"disabled"} onclick="runStep('${id}')">${s.status==="ok"?"Run again":"Run"}</button>`:""}${run?`<button class="alt" onclick="api('/api/stop',{}).then(refresh)">Stop</button>`:""}</div>${s.ready||s.manual||id==="setup"?"":`<div class="miss">Needs: ${esc(s.missing.join("; "))}</div>`}${s.when?`<div style="color:var(--mut);font-size:11px">last: ${esc(s.when)}${s.rc?" (failed, see the log)":""}</div>`:""}</div>`}).join("");
+ $("manual").innerHTML=S.manual.map(x=>`<label style="display:flex;gap:8px;color:var(--ink);font-size:13px;margin:3px 0"><input type="checkbox" ${x.done?"checked":""} onchange="tick('${x.id}',this.checked)">${esc(x.text)}</label>`).join("");
+ const t=S.tracker;$("tracker").style.color="";$("tracker").innerHTML=t?`<table><tr><th>Worksheet</th><th>Source</th><th>As of</th><th>Received</th><th>File</th><th>Status</th><th>Issues</th></tr>${t.map(r=>`<tr><td>${esc(r.sheet)}<div style="color:var(--mut)">${esc(r.location)}</div></td><td>${esc(r.source)}</td><td>${esc(r.as_of)}</td><td>${esc(r.received)}</td><td>${r.file_found===true?"&#10003; ":r.file_found===false?"&#9888; ":""}${esc(r.file)}</td><td>${esc(r.status)}</td><td class="${r.issues.length?"s-fail":"s-warn"}">${esc(r.issues.concat(r.notes||[]).join("; "))}</td></tr>`).join("")}</table>`:"Run step 2.";
+ const c=S.checks;$("checks").style.color="";$("checks").innerHTML=c?`<table><tr><th></th><th>Check</th><th>Result</th></tr>${c.map(r=>`<tr><td class="s-${r.status}">${r.status.toUpperCase()}</td><td>${esc(r.id)} ${esc(r.name)}</td><td>${esc(r.detail)}</td></tr>`).join("")}</table>`:"Run steps 4 and 5.";
+ $("outputs").innerHTML=S.outputs.length?S.outputs.map(esc).join("<br>")+"<div style='color:var(--mut)'>in quarters/"+esc(S.quarter)+"/outputs</div>":"none yet (in quarters/"+esc(S.quarter)+"/outputs)";
+ const ls=$("logstep");if(!ls.options.length)["tracker","extract","checks","deck"].forEach(s=>ls.add(new Option(s,s)));
+}
+async function saveSetup(){err("");try{S=await api("/api/setup",{quarter:$("quarter").value,model:$("model").value,inputs_dir:$("inputs_dir").value,prior:$("prior").value});render()}catch(e){err(e)}}
+async function runStep(id){err("");try{S=await api("/api/run",{step:id});$("logstep").value=id;render();poll()}catch(e){err(e)}}
+async function tick(id,v){try{S=await api("/api/manual",{id,value:v});render()}catch(e){err(e)}}
+async function loadLog(){if(!S)return;const r=await api("/api/log?step="+$("logstep").value);$("log").textContent=r.text;$("log").scrollTop=1e9}
+async function poll(){while(true){await refresh();await loadLog();if(!S.running)break;await new Promise(r=>setTimeout(r,1000))}}
+function pick(t,m){target=t;mode=m;$("mtitle").textContent=m==="dir"?"Choose a folder":"Choose a workbook (opened read-only, never changed)";$("modal").style.display="flex";br($(t).value&&m==="dir"?$(t).value:($(t).value||""))}
+async function br(p){try{const r=await api("/api/browse?path="+encodeURIComponent(p));cur=r.path;$("mpath").value=r.path;$("muse").style.display=mode==="dir"&&r.path?"":"none";
+ $("mlist").innerHTML=(r.parent!=null&&r.path?`<div class="item" data-p="${esc(r.parent)}">&#8593; ..</div>`:"")+r.dirs.map(d=>`<div class="item" data-p="${esc(d.path)}">&#128193; ${esc(d.name)}</div>`).join("")+(mode==="file"?r.files.map(f=>`<div class="item" data-f="${esc(f.path)}">&#128196; ${esc(f.name)} <span style="color:var(--mut)">${(f.size/1e6).toFixed(1)} MB &middot; ${esc(f.mtime)}</span></div>`).join(""):"")+(r.error?`<div class="miss">${esc(r.error)}</div>`:"");
+ $("mlist").querySelectorAll(".item").forEach(e=>e.onclick=()=>{if(e.dataset.f){$(target).value=e.dataset.f;$("modal").style.display="none"}else br(e.dataset.p)})}catch(e){err(e)}}
+function useDir(){$(target).value=cur;$("modal").style.display="none"}
+refresh().then(loadLog);setInterval(()=>{if(!S||!S.running)refresh()},5000);
+</script></body></html>
