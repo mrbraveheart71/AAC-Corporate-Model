@@ -32,6 +32,7 @@ pre{background:#2b2118;color:#f3e7d5;padding:10px;border-radius:6px;max-height:2
  <div class="card" id="manualcard"><h2>Roll-forward items inside the workbook (you do these in Excel, then tick)</h2><div id="manual"></div></div>
  <div class="card"><h2>Model Update sheet</h2><div id="tracker" class="miss" style="color:var(--mut)">Run step 2.</div></div>
  <div class="card"><h2>End-of-update checks</h2><div id="checks" style="color:var(--mut)">Run steps 4 and 5.</div></div>
+ <div class="card" id="lccard" style="display:none"><h2>Input copy written by the loaders</h2><div id="lc" class="muted"></div></div>
  <div class="card"><h2>Log <select id="logstep" onchange="loadLog()"></select></h2><pre id="log"></pre></div>
  <div class="card"><h2>Outputs</h2><div id="outputs" style="color:var(--mut)">none yet (in quarters/&lt;Q&gt;/outputs)</div></div>
 </div></main>
@@ -48,14 +49,15 @@ function render(){
  $("guard").className=g.unchanged_during_step===false?"bad":"";
  $("guard").innerHTML=(g.unchanged_during_step===false?"ALARM: the model file changed while the last step ran (not by this console). ":"")+"Excel model protected: this console only reads a temporary copy, never writes the file. "+(m.exists?`File ${esc(m.size.toLocaleString())} bytes, modified ${esc(m.mtime)}, SHA-256 ${esc(m.sha_known)}... recorded ${esc(m.sha_time)}.`:"No model selected.");
  for(const k of ["quarter","model","inputs_dir","prior"])if(document.activeElement.id!==k)$(k).value=k==="quarter"?S.quarter:(k==="model"?S.model.path||"":S[k]||"");
- const done=Object.values(S.steps).filter(s=>s.status==="ok").length;$("barf").style.width=(100*done/S.steps_total)+"%";$("prog").textContent=done+" of "+S.steps_total+" steps done";
+ {const c=S.loaded_copy;$("lccard").style.display=c?"":"none";if(c)$("lc").innerHTML="<b>"+esc(c.path)+"</b><br>Loader: "+esc(c.loader)+" at "+esc(c.when)+". Inputs only; nothing else in the file was changed (diff guard). Open this copy in Excel, let it recalculate, check it and save it as the next model version yourself, then select that file as the model in step 1."}
+ const done=Object.values(S.steps).filter(s=>s.status==="ok"&&!s.optional).length;$("barf").style.width=(100*done/S.steps_total)+"%";$("prog").textContent=done+" of "+S.steps_total+" steps done";
  $("steps").innerHTML=Object.entries(S.steps).map(([id,s])=>{const run=S.running===id;const can=!s.manual&&id!=="setup";
   return `<div class="step"><div class="top"><span class="l">${esc(s.label)}</span><span class="pill ${s.status}">${run?"running...":s.status}</span>${can?`<button ${s.ready&&!S.running?"":"disabled"} onclick="runStep('${id}')">${s.status==="ok"?"Run again":"Run"}</button>`:""}${run?`<button class="alt" onclick="api('/api/stop',{}).then(refresh)">Stop</button>`:""}</div>${s.ready||s.manual||id==="setup"?"":`<div class="miss">Needs: ${esc(s.missing.join("; "))}</div>`}${s.when?`<div style="color:var(--mut);font-size:11px">last: ${esc(s.when)}${s.rc?" (failed, see the log)":""}</div>`:""}</div>`}).join("");
  $("manual").innerHTML=S.manual.map(x=>`<label style="display:flex;gap:8px;color:var(--ink);font-size:13px;margin:3px 0"><input type="checkbox" ${x.done?"checked":""} onchange="tick('${x.id}',this.checked)">${esc(x.text)}</label>`).join("");
  const t=S.tracker;$("tracker").style.color="";$("tracker").innerHTML=t?`<table><tr><th>Worksheet</th><th>Source</th><th>As of</th><th>Received</th><th>File</th><th>Status</th><th>Issues</th></tr>${t.map(r=>`<tr><td>${esc(r.sheet)}<div style="color:var(--mut)">${esc(r.location)}</div></td><td>${esc(r.source)}</td><td>${esc(r.as_of)}</td><td>${esc(r.received)}</td><td>${r.file_found===true?"&#10003; ":r.file_found===false?"&#9888; ":""}${esc(r.file)}</td><td>${esc(r.status)}</td><td class="${r.issues.length?"s-fail":"s-warn"}">${esc(r.issues.concat(r.notes||[]).join("; "))}</td></tr>`).join("")}</table>`:"Run step 2.";
  const c=S.checks;$("checks").style.color="";$("checks").innerHTML=c?`<table><tr><th></th><th>Check</th><th>Result</th></tr>${c.map(r=>`<tr><td class="s-${r.status}">${r.status.toUpperCase()}</td><td>${esc(r.id)} ${esc(r.name)}</td><td>${esc(r.detail)}</td></tr>`).join("")}</table>`:"Run steps 4 and 5.";
  $("outputs").innerHTML=S.outputs.length?S.outputs.map(esc).join("<br>")+"<div style='color:var(--mut)'>in quarters/"+esc(S.quarter)+"/outputs</div>":"none yet (in quarters/"+esc(S.quarter)+"/outputs)";
- const ls=$("logstep");if(!ls.options.length)["tracker","extract","checks","deck"].forEach(s=>ls.add(new Option(s,s)));
+ const ls=$("logstep");if(!ls.options.length)["load_usd","tracker","extract","checks","deck"].forEach(s=>ls.add(new Option(s,s)));
 }
 async function saveSetup(){err("");try{S=await api("/api/setup",{quarter:$("quarter").value,model:$("model").value,inputs_dir:$("inputs_dir").value,prior:$("prior").value});render()}catch(e){err(e)}}
 async function runStep(id){err("");try{S=await api("/api/run",{step:id});$("logstep").value=id;render();poll()}catch(e){err(e)}}

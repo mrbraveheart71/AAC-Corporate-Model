@@ -1,0 +1,15 @@
+{
+  "_note": "The only places code may write in a Corporate Model workbook copy (rule adopted 2026-12-18: inputs only, new copies only, nothing else changes). Add a loader by adding an entry; the writer refuses anything outside the listed range.",
+  "loaders": {
+    "usd_curve": {
+      "sheet": "USD Curve",
+      "header": ["CURRENCY_SYM", "CURVE_ID", "PERIOD_IN_MONTHS", "INTERPOLATED_RATE", "LOAD_DATE"],
+      "first_data_row": 2,
+      "first_col": 1,
+      "rows": 358,
+      "named_range": "USDRate",
+      "source": "OCI Capital Framework model (Draft or Final), sheet 'USD Curve', columns A:E (column G there is a helper, not copied)",
+      "note": "Whole sheet, values only. The named range USDRate = 'USD Curve'!$C$2:$D$359 is fixed: a curve with a different number of data rows (358: rows 2 to 359) stops the loader."
+    }
+  }
+}

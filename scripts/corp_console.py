@@ -26,6 +26,7 @@ STATE = {}
 
 STEPS = [  # id, label, depends on, manual
     ("setup", "1. Quarter, model and Inputs folder", [], False),
+    ("load_usd", "2a. Load the USD Curve into a NEW copy (inputs only; optional, replaces the paste)", ["setup"], False),
     ("tracker", "2. Read the Model Update sheet (inputs received?)", ["setup"], False),
     ("manual", "3. Roll-forward items inside the workbook (you confirm)", ["setup"], True),
     ("extract", "4. Extract report data from the model (read-only copy)", ["setup"], False),
@@ -33,6 +34,18 @@ STEPS = [  # id, label, depends on, manual
     ("deck", "6. Charts and the 14-slide deck", ["checks", "manual"], False),
 ]
 SID = {s[0]: s for s in STEPS}
+OPTIONAL = {"load_usd"}
+
+
+def curve_source():
+    """newest OCI Capital Framework model in the Inputs folder carrying this quarter's date (the loader checks the curve's own load date)"""
+    d = STATE.get("inputs_dir")
+    if not d or not os.path.isdir(d):
+        return None
+    qi = qinfo(STATE["quarter"]); y, m, dd = qi["y"], int(qi["end"][5:7]), int(qi["end"][8:10])
+    toks = (f"{m}.{dd}.{y}", f"{m:02d}.{dd:02d}.{y}", f"{y}{m:02d}{dd:02d}")
+    hits = [p for p in pathlib.Path(d).glob("OCI_Capital_Framework_*_OCI_*.xls*") if not p.name.startswith("~$") and any(t in p.name for t in toks)]
+    return str(max(hits, key=lambda p: p.stat().st_mtime)) if hits else None
 
 
 def manual_items(q):
@@ -129,6 +142,9 @@ def readiness():
         miss = []
         if sid != "setup":
             if not (STATE.get("model") and os.path.exists(STATE["model"])): miss.append("model file not found")
+        if sid == "load_usd":
+            if not curve_source(): miss.append("no OCI_Capital_Framework_<date>_OCI_Draft/Final file for this quarter in the Inputs folder")
+            if not (STATE.get("inputs_dir") and os.path.isdir(STATE["inputs_dir"])): miss.append("Inputs folder not set")
         if sid in ("tracker", "checks") and not (STATE.get("inputs_dir") and os.path.isdir(STATE["inputs_dir"])): miss.append("Inputs folder not set")
         if sid == "deck" and not TEMPLATE.exists(): miss.append("assets/template_q2_2026.pptx (approved house-style template) is not in the project yet")
         miss += [f"step: {SID[d][1]}" for d in deps if step_status(d) != "ok" and d != "manual"]
@@ -137,7 +153,7 @@ def readiness():
             done = sum(1 for k, _ in items if STATE["manual"].get(k)); st = "ok" if done == len(items) else ("todo" if not done else "partial")
         else:
             st = step_status(sid)
-        out[sid] = {"label": label, "manual": manual, "status": st, "missing": miss, "ready": not miss, "when": STATE["steps"].get(sid, {}).get("finished"), "rc": STATE["steps"].get(sid, {}).get("rc")}
+        out[sid] = {"label": label, "manual": manual, "status": st, "missing": miss, "ready": not miss, "when": STATE["steps"].get(sid, {}).get("finished"), "rc": STATE["steps"].get(sid, {}).get("rc"), "optional": sid in OPTIONAL}
     return out
 
 
@@ -145,7 +161,7 @@ def full_state():
     qi = qinfo(STATE["quarter"]); items = manual_items(qi)
     return {"quarter": STATE["quarter"], "info": qi, "model": model_info(), "inputs_dir": STATE.get("inputs_dir", ""), "prior": STATE.get("prior", ""), "template": TEMPLATE.exists(), "base": str(BASE),
             "steps": readiness(), "running": RUN["step"], "manual": [{"id": k, "text": t, "done": bool(STATE["manual"].get(k))} for k, t in items],
-            "tracker": result("tracker.json"), "checks": result("checks.json"), "guard": STATE["guard"], "steps_total": len(STEPS),
+            "tracker": result("tracker.json"), "checks": result("checks.json"), "guard": STATE["guard"], "steps_total": len(STEPS) - len(OPTIONAL), "loaded_copy": STATE.get("loaded_copy"), "curve_source": curve_source(),
             "outputs": sorted(p.name for p in out_dir(STATE["quarter"]).glob("*.pptx"))}
 
 
@@ -162,6 +178,9 @@ def commands(step, mc, pc):
     ver = (re.search(r"_v(\d+\.\d+)", os.path.basename(STATE["model"])) or [None, "0"])[1]
     pver = (re.search(r"_v(\d+\.\d+)", os.path.basename(STATE["prior"] or "")) or [None, "0"])[1]
     ck = [PY, "-I", f"{S}/model_checks.py"]
+    if step == "load_usd":      # inputs only, into a NEW copy; chains on the latest copy if one exists; the original model is never written
+        base = (STATE.get("loaded_copy") or {}).get("path") or STATE["model"]
+        return [[PY, "-I", f"{S}/load_usd_curve.py", "--model", base, "--curve-source", curve_source(), "--out-dir", str(qdir(q) / "work"), "--quarter", q, "--report", str(qdir(q) / "load_usd.json"), "--excel-check"]]
     if step == "tracker":
         return [ck + ["tracker", "--model", mc, "--inputs", STATE["inputs_dir"], "--qend", qi["end"], "--out", str(o / "tracker.json")]]
     if step == "extract":
@@ -205,6 +224,13 @@ def run_step(step):
         rc = 1
     finally:
         STATE["steps"][step] = {"status": "ok" if rc == 0 else "failed", "rc": rc, "finished": time.strftime("%Y-%m-%d %H:%M:%S")}
+        if step == "load_usd" and rc == 0:
+            try:
+                rr = json.loads((qdir(q) / "load_usd.json").read_text(encoding="utf-8"))
+                if rr.get("status") == "ok": STATE["loaded_copy"] = {"path": rr["new_model"]["path"], "sha256": rr["new_model"]["sha256"], "loader": "usd_curve", "when": rr["finished"]}
+                else: STATE["steps"][step] = {"status": "failed", "rc": 1, "finished": time.strftime("%Y-%m-%d %H:%M:%S")}
+            except Exception:
+                STATE["steps"][step] = {"status": "failed", "rc": 1, "finished": time.strftime("%Y-%m-%d %H:%M:%S")}
         if step == "extract" and rc == 0:
             for s in ("checks", "deck"): STATE["steps"].pop(s, None)       # report data changed: later steps are stale
         save_state(); RUN["step"] = None; RUN["proc"] = None
@@ -286,6 +312,8 @@ class H(BaseHTTPRequestHandler):
                             return self._send(400, {"error": "The model must be an .xlsm or .xlsx file"})
                         if k == "inputs_dir" and v and not os.path.isdir(v):
                             return self._send(400, {"error": "Inputs folder not found"})
+                        if k == "model" and v != STATE.get("model"):      # a newly chosen model replaces any copy written by the loaders
+                            STATE.pop("loaded_copy", None); STATE["steps"].pop("load_usd", None)
                         STATE[k] = v
                 if STATE["model"] and os.path.exists(STATE["model"]):
                     STATE["guard"] = {"sha": sha(STATE["model"]), "time": time.strftime("%Y-%m-%d %H:%M:%S"), "step": "setup", "unchanged_during_step": True}
