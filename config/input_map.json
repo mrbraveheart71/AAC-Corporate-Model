@@ -31,6 +31,33 @@
    "source_rows": 42,
    "note": "Whole-sheet value load of the current-quarter column E (E3:E44) from the AUK CFO file 'AUK Balance Sheet <Mon> <yy>.xlsx' (Sheet1). Source row r maps to model row r+1. Labels (col B) and the prior year-end column G are NOT written; they are checked. All cells are values (no formulas on this sheet). GBP 000s.",
    "status": "backtested on Q3-2026 only; not proven until a real Q4 run"
+  },
+  "net_par": {
+   "sheet": "Assumptions Vectors",
+   "first_data_row": 78,
+   "first_col": 4,
+   "rows": 4,
+   "cols": 35,
+   "row_currency": [
+    "USD",
+    "GBP",
+    "EUR",
+    "AUD"
+   ],
+   "row_labels": [
+    "Net Par Outstanding - USD",
+    "Net Par Outstanding - GBP",
+    "Net Par Outstanding - Euro",
+    "Net Par Outstanding - AUD"
+   ],
+   "label_col": 2,
+   "year_row": 5,
+   "year_first_col": 5,
+   "source_sheet": "Sheet 1",
+   "source_first_quarter_col": 4,
+   "units_divisor": 1000000,
+   "note": "Net par outstanding by currency, local currency in $mm (source is in units). D = the quarter-end column ('<yyyy> Q<n>' of the source), E..AL = the Q4 column of each model year (E5 = year, from the model's own row 5 logic: quarter-end year, +1 if the quarter is Q4). Source = Net-Par-Runoff <yyyy> Q<n>.xlsx (one row per policy, Level IV/V/VI = id, name, currency). Sums by currency. Years past the source horizon are written as 0 only if the source's last quarter is 0 for that currency.",
+   "status": "backtested on Q3-2026 only; not proven until a real Q4 run"
   }
  }
 }

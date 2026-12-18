@@ -28,6 +28,7 @@ STEPS = [  # id, label, depends on, manual
     ("setup", "1. Quarter, model and Inputs folder", [], False),
     ("load_usd", "2a. Load the USD Curve into a NEW copy (inputs only; optional, replaces the paste)", ["setup"], False),
     ("load_auk", "2b. Load the AUK Balance Sheet into a NEW copy (inputs only; optional; untested until Q4)", ["setup"], False),
+    ("load_par", "2c. Load Net Par run-off (Assumptions Vectors 78-81) into a NEW copy (inputs only; optional; untested until Q4)", ["setup"], False),
     ("tracker", "2. Read the Model Update sheet (inputs received?)", ["setup"], False),
     ("manual", "3. Roll-forward items inside the workbook (you confirm)", ["setup"], True),
     ("extract", "4. Extract report data from the model (read-only copy)", ["setup"], False),
@@ -35,7 +36,7 @@ STEPS = [  # id, label, depends on, manual
     ("deck", "6. Charts and the 14-slide deck", ["checks", "manual"], False),
 ]
 SID = {s[0]: s for s in STEPS}
-OPTIONAL = {"load_usd", "load_auk"}
+OPTIONAL = {"load_usd", "load_auk", "load_par"}
 
 
 def curve_source():
@@ -56,6 +57,16 @@ def auk_source():
         return None
     qi = qinfo(STATE["quarter"]); mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][int(qi["end"][5:7]) - 1]; tok = f"{mon} {str(qi['y'])[2:]}".lower()
     hits = [p for p in pathlib.Path(d).glob("AUK Balance Sheet*.xls*") if not p.name.startswith("~$") and tok in p.name.lower()]
+    return str(max(hits, key=lambda p: p.stat().st_mtime)) if hits else None
+
+
+def par_source():
+    """newest 'Net-Par-Runoff <yyyy> Q<n>*.xlsx' in the Inputs folder"""
+    d = STATE.get("inputs_dir")
+    if not d or not os.path.isdir(d):
+        return None
+    qi = qinfo(STATE["quarter"]); tok = f"{qi['y']} q{qi['n']}"
+    hits = [p for p in pathlib.Path(d).glob("Net*Par*Run*off*.xls*") if not p.name.startswith("~$") and tok in p.name.lower()]
     return str(max(hits, key=lambda p: p.stat().st_mtime)) if hits else None
 
 
@@ -159,6 +170,9 @@ def readiness():
         if sid == "load_auk":
             if not auk_source(): miss.append("no 'AUK Balance Sheet <Mon> <yy>.xlsx' for this quarter in the Inputs folder")
             if not (STATE.get("inputs_dir") and os.path.isdir(STATE["inputs_dir"])): miss.append("Inputs folder not set")
+        if sid == "load_par":
+            if not par_source(): miss.append("no 'Net-Par-Runoff <yyyy> Q<n>.xlsx' for this quarter in the Inputs folder")
+            if not (STATE.get("inputs_dir") and os.path.isdir(STATE["inputs_dir"])): miss.append("Inputs folder not set")
         if sid in ("tracker", "checks") and not (STATE.get("inputs_dir") and os.path.isdir(STATE["inputs_dir"])): miss.append("Inputs folder not set")
         if sid == "deck" and not TEMPLATE.exists(): miss.append("assets/template_q2_2026.pptx (approved house-style template) is not in the project yet")
         miss += [f"step: {SID[d][1]}" for d in deps if step_status(d) != "ok" and d != "manual"]
@@ -175,7 +189,7 @@ def full_state():
     qi = qinfo(STATE["quarter"]); items = manual_items(qi)
     return {"quarter": STATE["quarter"], "info": qi, "model": model_info(), "inputs_dir": STATE.get("inputs_dir", ""), "prior": STATE.get("prior", ""), "template": TEMPLATE.exists(), "base": str(BASE),
             "steps": readiness(), "running": RUN["step"], "manual": [{"id": k, "text": t, "done": bool(STATE["manual"].get(k))} for k, t in items],
-            "tracker": result("tracker.json"), "checks": result("checks.json"), "guard": STATE["guard"], "steps_total": len(STEPS) - len(OPTIONAL), "loaded_copy": STATE.get("loaded_copy"), "curve_source": curve_source(), "auk_source": auk_source(),
+            "tracker": result("tracker.json"), "checks": result("checks.json"), "guard": STATE["guard"], "steps_total": len(STEPS) - len(OPTIONAL), "loaded_copy": STATE.get("loaded_copy"), "curve_source": curve_source(), "auk_source": auk_source(), "par_source": par_source(),
             "outputs": sorted(p.name for p in out_dir(STATE["quarter"]).glob("*.pptx"))}
 
 
@@ -192,6 +206,9 @@ def commands(step, mc, pc):
     ver = (re.search(r"_v(\d+\.\d+)", os.path.basename(STATE["model"])) or [None, "0"])[1]
     pver = (re.search(r"_v(\d+\.\d+)", os.path.basename(STATE["prior"] or "")) or [None, "0"])[1]
     ck = [PY, "-I", f"{S}/model_checks.py"]
+    if step == "load_par":      # inputs only, into a NEW copy; chains on the latest copy
+        base = (STATE.get("loaded_copy") or {}).get("path") or STATE["model"]
+        return [[PY, "-I", f"{S}/load_net_par.py", "--model", base, "--source", par_source(), "--out-dir", str(qdir(q) / "work"), "--quarter", q, "--report", str(qdir(q) / "load_par.json"), "--excel-check"]]
     if step == "load_auk":      # inputs only, into a NEW copy; chains on the latest copy
         base = (STATE.get("loaded_copy") or {}).get("path") or STATE["model"]
         return [[PY, "-I", f"{S}/load_auk_balance_sheet.py", "--model", base, "--source", auk_source(), "--out-dir", str(qdir(q) / "work"), "--quarter", q, "--report", str(qdir(q) / "load_auk.json"), "--excel-check"]]
@@ -241,11 +258,11 @@ def run_step(step):
         rc = 1
     finally:
         STATE["steps"][step] = {"status": "ok" if rc == 0 else "failed", "rc": rc, "finished": time.strftime("%Y-%m-%d %H:%M:%S")}
-        if step in ("load_usd", "load_auk") and rc == 0:
+        if step in ("load_usd", "load_auk", "load_par") and rc == 0:
             try:
                 rr = json.loads((qdir(q) / (step + ".json")).read_text(encoding="utf-8"))
                 if rr.get("status") == "ok":
-                    prev = (STATE.get("loaded_copy") or {}).get("loader"); nm = {"load_usd": "usd_curve", "load_auk": "auk_balance_sheet"}[step]
+                    prev = (STATE.get("loaded_copy") or {}).get("loader"); nm = {"load_usd": "usd_curve", "load_auk": "auk_balance_sheet", "load_par": "net_par"}[step]
                     STATE["loaded_copy"] = {"path": rr["new_model"]["path"], "sha256": rr["new_model"]["sha256"], "loader": (prev + " + " + nm) if prev and nm not in prev else nm, "when": rr["finished"]}
                 else: STATE["steps"][step] = {"status": "failed", "rc": 1, "finished": time.strftime("%Y-%m-%d %H:%M:%S")}
             except Exception:
@@ -332,7 +349,7 @@ class H(BaseHTTPRequestHandler):
                         if k == "inputs_dir" and v and not os.path.isdir(v):
                             return self._send(400, {"error": "Inputs folder not found"})
                         if k == "model" and v != STATE.get("model"):      # a newly chosen model replaces any copy written by the loaders
-                            STATE.pop("loaded_copy", None); STATE["steps"].pop("load_usd", None); STATE["steps"].pop("load_auk", None)
+                            STATE.pop("loaded_copy", None); STATE["steps"].pop("load_usd", None); STATE["steps"].pop("load_auk", None); STATE["steps"].pop("load_par", None)
                         STATE[k] = v
                 if STATE["model"] and os.path.exists(STATE["model"]):
                     STATE["guard"] = {"sha": sha(STATE["model"]), "time": time.strftime("%Y-%m-%d %H:%M:%S"), "step": "setup", "unchanged_during_step": True}
