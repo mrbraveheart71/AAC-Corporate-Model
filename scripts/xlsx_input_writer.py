@@ -67,7 +67,7 @@ def cell_ref(c):
     m = re.fullmatch(r"([A-Z]+)(\d+)", c.get("r")); return col2n(m.group(1)), int(m.group(2))
 
 
-def write_block(src_bytes, sheet_name, first_row, first_col, rows, expect_rows=None):
+def write_block(src_bytes, sheet_name, first_row, first_col, rows, expect_rows=None, skip_blank_missing=False):
     """returns (new_bytes, report). rows = list of lists (str / int / float / date / datetime / None)."""
     zin = zipfile.ZipFile(io.BytesIO(src_bytes)); part = sheet_part(zin, sheet_name)
     ss = shared_strings(zin); ssi = {}
@@ -81,11 +81,15 @@ def write_block(src_bytes, sheet_name, first_row, first_col, rows, expect_rows=N
     changed = 0
     for i, vals in enumerate(rows):
         rn = first_row + i; rowel = rowmap.get(rn)
+        if rowel is None and skip_blank_missing and all(v is None for v in vals):
+            continue
         if rowel is None:
             raise ValueError(f"row {rn} does not exist in the sheet (this writer only fills existing rows)")
         cells = {cell_ref(c)[0]: c for c in rowel.findall(N + "c")}
         for j in range(ncols):
             v = vals[j] if j < len(vals) else None; cn = first_col + j; c = cells.get(cn)
+            if c is None and v is None and skip_blank_missing:
+                continue   # nothing to write into a cell that does not exist (blank spacer row)
             if c is None:
                 raise ValueError(f"cell {n2col(cn)}{rn} does not exist (this writer only overwrites existing input cells)")
             if c.find(N + "f") is not None:

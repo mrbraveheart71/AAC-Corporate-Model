@@ -1,15 +1,36 @@
 {
-  "_note": "The only places code may write in a Corporate Model workbook copy (rule adopted 2026-12-18: inputs only, new copies only, nothing else changes). Add a loader by adding an entry; the writer refuses anything outside the listed range.",
-  "loaders": {
-    "usd_curve": {
-      "sheet": "USD Curve",
-      "header": ["CURRENCY_SYM", "CURVE_ID", "PERIOD_IN_MONTHS", "INTERPOLATED_RATE", "LOAD_DATE"],
-      "first_data_row": 2,
-      "first_col": 1,
-      "rows": 358,
-      "named_range": "USDRate",
-      "source": "OCI Capital Framework model (Draft or Final), sheet 'USD Curve', columns A:E (column G there is a helper, not copied)",
-      "note": "Whole sheet, values only. The named range USDRate = 'USD Curve'!$C$2:$D$359 is fixed: a curve with a different number of data rows (358: rows 2 to 359) stops the loader."
-    }
+ "_note": "The only places code may write in a Corporate Model workbook copy (rule adopted 2026-12-18: inputs only, new copies only, nothing else changes). Add a loader by adding an entry; the writer refuses anything outside the listed range.",
+ "loaders": {
+  "usd_curve": {
+   "sheet": "USD Curve",
+   "header": [
+    "CURRENCY_SYM",
+    "CURVE_ID",
+    "PERIOD_IN_MONTHS",
+    "INTERPOLATED_RATE",
+    "LOAD_DATE"
+   ],
+   "first_data_row": 2,
+   "first_col": 1,
+   "rows": 358,
+   "named_range": "USDRate",
+   "source": "OCI Capital Framework model (Draft or Final), sheet 'USD Curve', columns A:E (column G there is a helper, not copied)",
+   "note": "Whole sheet, values only. The named range USDRate = 'USD Curve'!$C$2:$D$359 is fixed: a curve with a different number of data rows (358: rows 2 to 359) stops the loader."
+  },
+  "auk_balance_sheet": {
+   "sheet": "AUK Balance Sheet",
+   "first_data_row": 3,
+   "first_col": 5,
+   "rows": 42,
+   "label_col": 2,
+   "comparative_col": 7,
+   "source_sheet": "Sheet1",
+   "source_first_row": 2,
+   "source_value_col": 4,
+   "source_comparative_col": 6,
+   "source_rows": 42,
+   "note": "Whole-sheet value load of the current-quarter column E (E3:E44) from the AUK CFO file 'AUK Balance Sheet <Mon> <yy>.xlsx' (Sheet1). Source row r maps to model row r+1. Labels (col B) and the prior year-end column G are NOT written; they are checked. All cells are values (no formulas on this sheet). GBP 000s.",
+   "status": "backtested on Q3-2026 only; not proven until a real Q4 run"
   }
+ }
 }
